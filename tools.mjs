@@ -13,8 +13,7 @@
  *   OPTIMIZE_EFFICIENCY      → optimize_efficiency
  *
  * All tools call signalaf.com's public API. No auth, no writes.
- * The prompt registry is fetched from sigeconomy.com/prompts.json (static asset,
- * served from the satellite site).
+ * Prompt-of-the-day requires an explicitly configured, trusted prompt registry.
  */
 import { cascade, parsePillars, classify, tierOf, bandOf, CLASS_TIERS, UNCLASSED } from "./cascade.mjs";
 import {
@@ -28,8 +27,17 @@ import { execFileSync } from "node:child_process";
 
 const DEFAULT_API_BASE =
   process.env.SIGRANK_API_BASE || "https://signalaf.com";
-const DEFAULT_SATELLITE_BASE =
-  process.env.SIGRANK_SATELLITE_BASE || "https://sigeconomy.com";
+function promptRegistryBase() {
+  const configured = process.env.SIGRANK_SATELLITE_BASE;
+  if (!configured) throw new Error("Prompt registry unavailable: configure SIGRANK_SATELLITE_BASE with a trusted HTTPS registry.");
+  let url;
+  try { url = new URL(configured); } catch { throw new Error("Invalid SIGRANK_SATELLITE_BASE URL."); }
+  if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash ||
+      url.hostname === "sigeconomy.com" || url.hostname.endsWith(".sigeconomy.com")) {
+    throw new Error("SIGRANK_SATELLITE_BASE must be a trusted HTTPS registry; the retired domain is not supported.");
+  }
+  return url.href.replace(/\/+$/, "");
+}
 const MAX_INPUT = 1_000_000;
 
 // ── Canonical metrics (mirrors sigarena/lib/prompts.ts) ──────────────────────
@@ -299,7 +307,7 @@ export const TOOLS = [
         metric_formula: { type: "string", description: "The formula for this metric" },
         current_leader: { type: "object", description: "The current #1 operator for this metric" },
         story: { type: "string", description: "Narrative context for this metric" },
-        shareable_url: { type: "string", description: "Link to the full ranking on sigeconomy.com" },
+        shareable_url: { type: "string", description: "Link to the full ranking on the configured prompt registry" },
         cta: { type: "string", description: "Call-to-action" },
       },
     },
@@ -617,13 +625,13 @@ export async function callTool(name, args) {
 
   // ── get_prompt_of_the_day ──
   if (name === "get_prompt_of_the_day") {
-    // Fetch the prompt registry from sigeconomy.com (static asset, served from
-    // Cloudflare's ASSETS binding — zero Worker invocations).
-    const url = `${DEFAULT_SATELLITE_BASE}/prompts.json`;
-    const res = await robustFetch(url, {
+    // No default retired domain, cross-origin redirects, or curl fallback.
+    const base = promptRegistryBase();
+    const res = await fetch(`${base}/prompts.json`, {
+      redirect: "error",
       headers: { accept: "application/json", "user-agent": "bestuser-router-mcp/0.1.0" },
     });
-    if (!res.ok) throw new Error(`sigeconomy.com/prompts.json → HTTP ${res.status}`);
+    if (!res.ok) throw new Error(`Prompt registry → HTTP ${res.status}`);
     const registry = await res.json();
 
     // Pick today's prompt using the same rotation as the sigarena homepage.
@@ -652,7 +660,7 @@ export async function callTool(name, args) {
       metric_formula: prompt.metric_formula,
       current_leader: prompt.current_leader,
       story: prompt.story,
-      shareable_url: `${DEFAULT_SATELLITE_BASE}/${prompt.slug}`,
+      shareable_url: `${base}/${prompt.slug}`,
       cta: "See the full ranking",
     };
   }

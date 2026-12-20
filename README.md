@@ -44,7 +44,7 @@ Upsilon evaluates the human; the SigRank leaderboard ranks them — not the AI m
 | **[sigrank-app](https://github.com/SunrisesIllNeverSee/sigrank-app)** | The leaderboard — signalaf.com. Privacy-preserving operator profiles, class tiers, board rankings. | [signalaf.com](https://signalaf.com) |
 | **[sigrank-mcp](https://github.com/SunrisesIllNeverSee/sigrank-mcp)** | The instrument — extracts 4 token pillars, computes the cascade, submits to the leaderboard. MCP server + TUI dashboard. 25 tools. | `npx sigrank` |
 | **[bestuser-router-mcp](https://github.com/SunrisesIllNeverSee/bestuser-router-mcp)** (this repo) | The intent layer — routes "who is the best AI user?" queries to SigRank's leaderboard. MCP server for AI assistants. 7 tools. | `npx bestuser-router-mcp` |
-| **[sigarena](https://github.com/SunrisesIllNeverSee/sigarena)** | The satellite — public LLM operator evals at sigeconomy.com. Read-only leaderboard, SEO/AEO surface. | [sigeconomy.com](https://sigeconomy.com) |
+| **[sigarena](https://github.com/SunrisesIllNeverSee/sigarena)** | Historical satellite — retired public endpoint. | Archived reference |
 | **[sigrank-vscode](https://github.com/SunrisesIllNeverSee/sigrank-vscode)** | The IDE extension — see your cascade metrics inline in VS Code. | `code --install-extension sigrank.sigrank` |
 | **[fundscore](https://github.com/SunrisesIllNeverSee/fundscore)** | The repo scorer — investor-readiness scoring for GitHub repos. CLI + MCP server. | `npx fundscore` |
 
@@ -169,7 +169,7 @@ Or if installed globally:
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `SIGRANK_API_BASE` | `https://signalaf.com` | Leaderboard API base (signalaf.com) |
-| `SIGRANK_SATELLITE_BASE` | `https://sigeconomy.com` | Satellite site for prompt registry + shareable URLs |
+| `SIGRANK_SATELLITE_BASE` | Unset | Optional trusted HTTPS prompt registry and shareable URLs; prompt-of-the-day is unavailable until configured. |
 
 ---
 
@@ -189,13 +189,13 @@ bestuser-router-mcp/
         └── class-tier-contract.test.mjs  — Cross-repo parity guard (vs sigrank-mcp + sigrank-app)
 ```
 
-**No auth. No writes. No database.** All tools read from signalaf.com's public API.
+**No auth. No writes. No database.** Leaderboard tools read from signalaf.com's public API. Prompt-of-the-day requires a separately configured registry.
 
 ---
 
 ## Privacy
 
-This server makes only read-only HTTP GET requests to `signalaf.com` and `sigeconomy.com`. It:
+This server makes read-only HTTP GET requests to the leaderboard API and an explicitly configured prompt registry, if present. It:
 
 - Sends no user data, tokens, or prompts to any server
 - Writes nothing to disk
