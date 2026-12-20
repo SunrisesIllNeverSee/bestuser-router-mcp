@@ -1,0 +1,38 @@
+name: Dependabot patch pilot
+on:
+  workflow_run:
+    workflows: [Tests, Repo Standard]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Classify only (no merge)
+        type: boolean
+        default: true
+permissions:
+  contents: write
+  pull-requests: write
+  checks: read
+concurrency:
+  group: dependabot-patch-pilot
+  cancel-in-progress: false
+jobs:
+  evaluate:
+    if: github.repository == 'SunrisesIllNeverSee/bestuser-router-mcp' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+      - name: Evaluate trusted lockfile-only patch PRs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        run: |
+          if [ "$DRY_RUN" = true ]; then
+            python3 .github/maintenance/patch_pilot.py
+          else
+            python3 .github/maintenance/patch_pilot.py --apply
+          fi
