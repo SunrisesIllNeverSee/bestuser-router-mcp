@@ -1,6 +1,34 @@
-import { test } from "node:test";
+import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { TOOLS, callTool } from "../tools.mjs";
+
+// Labelled synthetic data. Unit tests must not depend on production uptime or rankings.
+const board = { entries: [
+  { codename: "fixture-a", platform: "claude", yield_: 120, leverage: 4, velocity: 2, cost_per_million: 3, class: "REFINER I" },
+  { codename: "fixture-b", platform: "chatgpt", yield_: 90, leverage: 8, velocity: 1, cost_per_million: 1, class: "REFINER I" },
+  { codename: "fixture-c", platform: "claude", yield_: 50, leverage: 2, velocity: 1, cost_per_million: 2, class: "REFINER I" },
+] };
+const registry = { prompt_of_the_day: "fixture-prompt", prompts: [{ active: true, slug: "fixture-prompt", question: "Fixture?", metric: "yield", metric_label: "Yield", metric_formula: "O/I", current_leader: "fixture-a" }] };
+const promptBase = "https://prompt-registry.example.invalid";
+let originalFetch, originalRegistry, requests;
+beforeEach(() => {
+  originalFetch = globalThis.fetch;
+  originalRegistry = process.env.SIGRANK_SATELLITE_BASE;
+  delete process.env.SIGRANK_SATELLITE_BASE;
+  requests = [];
+  globalThis.fetch = async (url, init) => {
+    requests.push({ url: String(url), init });
+    if (String(url) === `${promptBase}/prompts.json`) return Response.json(registry);
+    if (new URL(url).pathname === "/api/v1/leaderboard") return Response.json(board);
+    // Return a failure, not a throw: robustFetch must not retry via live curl.
+    return new Response("Unexpected fixture request", { status: 500 });
+  };
+});
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+  if (originalRegistry === undefined) delete process.env.SIGRANK_SATELLITE_BASE;
+  else process.env.SIGRANK_SATELLITE_BASE = originalRegistry;
+});
 
 test("TOOLS exports 7 intent tools", () => {
   assert.equal(TOOLS.length, 7);
@@ -71,6 +99,7 @@ test("get_best_operator with invalid metric defaults to yield", async () => {
 });
 
 test("get_prompt_of_the_day returns today's prompt", async () => {
+  process.env.SIGRANK_SATELLITE_BASE = promptBase;
   const out = await callTool("get_prompt_of_the_day", {});
   assert.ok(out.question, "should have a question");
   assert.ok(out.slug, "should have a slug");
@@ -79,8 +108,20 @@ test("get_prompt_of_the_day returns today's prompt", async () => {
   assert.ok(out.metric_formula, "should have a metric_formula");
   assert.ok(out.current_leader, "should have a current_leader");
   assert.ok(out.shareable_url, "should have a shareable_url");
-  assert.ok(out.shareable_url.includes("sigeconomy.com"), "url should point to sigeconomy.com");
+  assert.equal(out.shareable_url, `${promptBase}/fixture-prompt`);
+  assert.equal(requests[0].init.redirect, "error");
   assert.equal(out.cta, "See the full ranking");
+});
+
+test("prompt registry is unavailable without a configured endpoint", async () => {
+  await assert.rejects(() => callTool("get_prompt_of_the_day", {}), /Prompt registry unavailable/);
+  assert.equal(requests.length, 0);
+});
+
+test("retired domain is refused even when configured", async () => {
+  process.env.SIGRANK_SATELLITE_BASE = "https://sigeconomy.com";
+  await assert.rejects(() => callTool("get_prompt_of_the_day", {}), /retired domain/);
+  assert.equal(requests.length, 0);
 });
 
 test("compare_self with text scores locally", async () => {

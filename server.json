@@ -96,8 +96,7 @@
     },
     {
       "name": "SIGRANK_SATELLITE_BASE",
-      "description": "Satellite site for prompt registry + shareable URLs",
-      "default": "https://sigeconomy.com",
+      "description": "Optional trusted HTTPS prompt registry base; no default (retired domain disabled)",
       "required": false
     }
   ]
